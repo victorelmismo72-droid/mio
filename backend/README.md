@@ -228,12 +228,17 @@ descuido.
     pero **nunca se pueden elegir**; el frontend las deja solo como
     referencia visual (gris/cursiva, 🔒), un intento de elegirlas solo
     lanza un aviso.
-  - **Cambio de comportamiento del popup (26/11/2026):** Intro/clic normal
-    sobre una partida ya NO reparte sola la línea entre varias si no
-    cubre el peso — le asigna TODO lo que falta (avisando si se pasa de
-    kilos, aviso flotante no bloqueante — `avisoFlotante` en
-    `public/api.js`). Repartir de verdad entre varias partidas sigue
-    existiendo pero es ahora explícito: Mayús+Intro/Mayús+clic.
+  - **Cambio de comportamiento del popup (26/11 → refinado el 04/12/2026):**
+    si la partida elegida no cubre el peso entero (y no está agotada), ya
+    no se asume nada en silencio — el popup muestra un paso intermedio con
+    dos opciones explícitas y los kilos de cada una ya calculados:
+    "Completar con otra partida" (reparte lo que tenga y encadena
+    "FALTAN X kg") o "Todo en esta partida" (asigna el resto entero,
+    avisando con `avisoFlotante` si se pasa de kilos — no bloqueante,
+    `public/api.js`). Mayús+Intro/Mayús+clic sigue siendo un atajo directo
+    a la primera opción, sin pasar por el paso intermedio. Puramente
+    frontend (`mostrarPasoPopupPartida` en `public/pedidos.js`/
+    `traspasos.js`) — no cambia el contrato de esta ruta.
 - `/pedidos` — CRUD completo. `POST /pedidos` y `PUT /pedidos/:id` calculan
   varias cosas en el servidor en vez de aceptarlas ya calculadas del
   cliente (mismo motivo que en compras — Fase 0 punto 2):

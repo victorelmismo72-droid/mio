@@ -147,21 +147,19 @@ table.lineas input { min-width: 0; }
 table.lineas .col-producto { min-width: 220px; }
 table.lineas .col-estrecha { width: 70px; }
 table.lineas .col-check { width: 36px; text-align: center; }
-/* 130px, igual que el HTML real ("PARTIDAS DOBLES MAS COMPACTAS",
-   25/11/2026) - con el texto completo de un reparto entre varias
-   partidas, la columna se podia ensanchar y descolocar el resto de la
-   tabla; ahora se recorta con ellipsis y el texto completo va en el
-   title (tooltip) de .partida-celda. */
-table.lineas .col-partida { width: 130px; max-width: 130px; overflow: hidden; }
+/* Min-width 130px (forma corta "5900+56901" - "PARTIDAS DOBLES MAS
+   COMPACTAS", 25/11/2026), pero YA NO se recorta con ellipsis: con 3 o
+   más partidas en el reparto ("2, 3 o más partidas", HTML real,
+   04/12/2026) la columna se deja crecer para que se vean todos los
+   números; el texto completo (con los kilos de cada una) sigue
+   disponible como tooltip en .partida-celda. */
+table.lineas .col-partida { min-width: 130px; white-space: nowrap; }
 
 /* Celda de partida (Pedidos/Traspasos): clicable, abre el popup de
    eleccion manual - ver abrirPopupPartida en pedidos.js. */
 .partida-celda {
   display: block;
   width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
   background: none;
@@ -222,6 +220,15 @@ table.lineas .col-partida { width: 130px; max-width: 130px; overflow: hidden; }
    elegir igual, pero se distingue en gris/cursiva. */
 .popup-partida .pp-fila.agotada { color: #888; font-style: italic; }
 .popup-partida .pp-fila.cerrada { cursor: not-allowed; }
+
+/* Paso intermedio "2, 3 o más partidas" (HTML real, 04/12/2026): cuando la
+   partida elegida no cubre el peso entero, se pregunta explícitamente en
+   vez de asumir nada - ver mostrarPasoPopupPartida/renderEleccion. */
+.popup-partida .pp-eleccion { padding: 8px 10px 10px; }
+.popup-partida .pp-eleccion-info { font-weight: 700; margin-bottom: 8px; font-size: 12px; }
+.popup-partida .pp-op { cursor: pointer; border: 2px solid #bbb; border-radius: 6px; padding: 7px 10px; margin-bottom: 6px; font-size: 12px; }
+.popup-partida .pp-op span { color: #555; }
+.popup-partida .pp-op:hover, .popup-partida .pp-op.activa { background: var(--azul-claro); border-color: var(--azul); }
 .popup-partida .pp-nota-agotada { padding: 6px 12px; font-size: 11px; color: var(--gris-texto); border-top: 1px solid #eee; background: var(--gris-fondo); }
 
 .btn {

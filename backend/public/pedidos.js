@@ -291,12 +291,19 @@ function cerrarPopupPartida() {
 //   - `{ vacia: true }` si se elige la fila vacía ("— sin partida —" en el
 //     primer paso, o "— dejar el resto en la última —" en un paso FALTAN -
 //     el significado es distinto, lo decide el llamante).
-//   - `{ numeroPartida, dividir }` si se elige una partida — `dividir` es
-//     true si se pulsó Mayús+Intro/Mayús+clic (26/11/2026: por defecto ya
-//     NO se reparte sola entre varias partidas, se puede forzar a mano).
+//   - `{ numeroPartida, dividir }` si se elige una partida — `dividir` true
+//     significa "reparte el resto en otra partida" (cascada "FALTAN X kg"),
+//     `dividir` false significa "todo aquí, aunque se pase de kilos".
 //   - `undefined` si se cancela (Esc / clic fuera) sin elegir nada.
 // Elegir una partida CERRADA no resuelve nada (solo avisa) - el popup
 // sigue abierto para elegir otra cosa.
+//
+// 04/12/2026 ("2, 3 o más partidas" del HTML real): cuando la partida
+// elegida NO cubre el peso entero de la línea (y no está agotada), ya no
+// se asume nada de entrada - se muestra un paso intermedio con dos
+// opciones explícitas ("Completar con otra partida" / "Todo en esta
+// partida, aunque se pase") dentro del MISMO popup. Mayús+Intro/Mayús+clic
+// sigue siendo un atajo directo a la opción 1 sin pasar por ese paso.
 function mostrarPasoPopupPartida({ anchorEl, disponibles, pesoFaltante, titulo, numerosYaUsados }) {
   return new Promise((resolve) => {
     cerrarPopupPartida();
@@ -326,46 +333,89 @@ function mostrarPasoPopupPartida({ anchorEl, disponibles, pesoFaltante, titulo, 
 
     const el = document.createElement('div');
     el.className = 'popup-partida';
-    el.innerHTML = `
-      <div class="pp-titulo${esFaltan ? ' faltan' : ''}">${titulo}</div>
-      <div class="pp-lista">
-        <div class="pp-fila sin-partida" data-accion="sin-partida">— ${esFaltan ? 'dejar el resto en la última' : 'sin partida'} —</div>
-        ${candidatas.map((p, idx) => `
-          <div class="pp-fila${idx === indiceDefecto ? ' activa' : ''}${p.agotada || p.cerrada ? ' agotada' : ''}${p.cerrada ? ' cerrada' : ''}" data-idx="${idx}">
-            <span class="pp-num">${p.numeroPartida}${p.cerrada ? ' 🔒' : ''}</span>
-            <span>${new Date(p.fecha).toLocaleDateString('es-ES')}</span>
-            <span title="${p.proveedorNombre}">${p.proveedorNombre}</span>
-            <span class="pp-kg">${fmt(p.coste)} €/kg</span>
-            <span class="pp-kg">${p.cerrada ? 'cerrada' : p.agotada ? `agotada${p.kilosDisponibles < -0.5 ? ` (${fmt(-p.kilosDisponibles)} de más)` : ''}` : `${fmt(p.kilosReales)} kg`}</span>
-            <span class="pp-margen">${p.margen != null && p.margen >= MARGEN_MINIMO_PARTIDA ? '✅' : '⚠️'}</span>
-          </div>`).join('') || '<div class="pp-vacio">Este producto no tiene ninguna partida comprada.</div>'}
-        ${candidatas.some((p) => p.agotada || p.cerrada) ? '<div class="pp-nota-agotada">En gris = agotada (se puede elegir igual: se anotan los kg de más) · 🔒 cerrada = solo se muestra, NO se puede usar.</div>' : ''}
-        ${!esFaltan && pesoFaltante > 0 ? `<div class="pp-nota-agotada">⚠️ en «Quedan kg» = no llega a los ${fmt(pesoFaltante)} kg de la línea: <b>Intro</b> la usa igualmente (se avisa de los kg de más) · <b>Mayús+Intro</b> = completar el resto con otra partida.</div>` : ''}
-      </div>`;
     document.body.appendChild(el);
 
-    const rect = anchorEl.getBoundingClientRect();
-    el.style.position = 'fixed';
-    el.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 100)}px`;
-    el.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - el.offsetWidth - 8))}px`;
+    const posicionar = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      el.style.position = 'fixed';
+      el.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 100)}px`;
+      el.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - el.offsetWidth - 8))}px`;
+    };
 
     let activo = indiceDefecto;
-    const filas = Array.from(el.querySelectorAll('.pp-fila[data-idx]'));
-    const marcarActiva = () => filas.forEach((f, idx) => f.classList.toggle('activa', idx === activo));
-    marcarActiva();
+    let filas = [];
+    let vistaEleccion = null; // { idx, op } mientras se muestra el paso "completar con otra / todo aquí"
 
     const elegir = (idx, dividir) => {
       if (idx == null) { cerrarPopupPartida(); resolve({ vacia: true }); return; }
       const p = candidatas[idx];
       if (p.cerrada) { avisoFlotante(`🔒 La partida ${p.numeroPartida} está cerrada: se muestra pero no se puede usar.`); return; }
+      // Si no cubre el peso entero y no es agotada, Mayús (dividir=true) va
+      // directa a repartir; sin Mayús, se pregunta explícitamente (salvo
+      // que ya se esté resolviendo desde ese mismo paso, dividir!=null).
+      const parcial = !p.agotada && pesoFaltante > 0.005 && p.kilosReales > 0.005 && p.kilosReales < pesoFaltante - 0.005;
+      if (parcial && dividir == null) { renderEleccion(idx); return; }
       cerrarPopupPartida();
       resolve({ numeroPartida: p.numeroPartida, dividir: !!dividir });
     };
 
-    el.querySelector('[data-accion="sin-partida"]').addEventListener('mousedown', (e) => { e.preventDefault(); elegir(null); });
-    filas.forEach((f) => {
-      f.addEventListener('mousedown', (e) => { e.preventDefault(); elegir(Number(f.dataset.idx), e.shiftKey); });
-    });
+    function renderLista() {
+      vistaEleccion = null;
+      el.innerHTML = `
+        <div class="pp-titulo${esFaltan ? ' faltan' : ''}">${titulo}</div>
+        <div class="pp-lista">
+          <div class="pp-fila sin-partida" data-accion="sin-partida">— ${esFaltan ? 'dejar el resto en la última' : 'sin partida'} —</div>
+          ${candidatas.map((p, idx) => `
+            <div class="pp-fila${idx === indiceDefecto ? ' activa' : ''}${p.agotada || p.cerrada ? ' agotada' : ''}${p.cerrada ? ' cerrada' : ''}" data-idx="${idx}">
+              <span class="pp-num">${p.numeroPartida}${p.cerrada ? ' 🔒' : ''}</span>
+              <span>${new Date(p.fecha).toLocaleDateString('es-ES')}</span>
+              <span title="${p.proveedorNombre}">${p.proveedorNombre}</span>
+              <span class="pp-kg">${fmt(p.coste)} €/kg</span>
+              <span class="pp-kg">${p.cerrada ? 'cerrada' : p.agotada ? `agotada${p.kilosDisponibles < -0.5 ? ` (${fmt(-p.kilosDisponibles)} de más)` : ''}` : `${fmt(p.kilosReales)} kg`}</span>
+              <span class="pp-margen">${p.margen != null && p.margen >= MARGEN_MINIMO_PARTIDA ? '✅' : '⚠️'}</span>
+            </div>`).join('') || '<div class="pp-vacio">Este producto no tiene ninguna partida comprada.</div>'}
+          ${candidatas.some((p) => p.agotada || p.cerrada) ? '<div class="pp-nota-agotada">En gris = agotada (se puede elegir igual: se anotan los kg de más) · 🔒 cerrada = solo se muestra, NO se puede usar.</div>' : ''}
+          ${!esFaltan && pesoFaltante > 0 ? '<div class="pp-nota-agotada">📦 2, 3 o más partidas: elige la primera; si no cubre todo, se pregunta si completas con otra o lo llevas todo ahí.</div>' : ''}
+        </div>`;
+      posicionar();
+      filas = Array.from(el.querySelectorAll('.pp-fila[data-idx]'));
+      marcarActiva();
+      el.querySelector('[data-accion="sin-partida"]').addEventListener('mousedown', (e) => { e.preventDefault(); elegir(null); });
+      filas.forEach((f) => {
+        f.addEventListener('mousedown', (e) => { e.preventDefault(); elegir(Number(f.dataset.idx), e.shiftKey || undefined); });
+      });
+    }
+
+    // Paso intermedio (04/12/2026): la partida `idx` no cubre el peso
+    // entero - elegir entre repartir con otra o llevarlo todo aquí.
+    function renderEleccion(idx) {
+      const p = candidatas[idx];
+      const aqui = Math.floor(p.kilosReales * 100) / 100;
+      const resto = Math.round((pesoFaltante - aqui) * 100) / 100;
+      const demas = Math.round((pesoFaltante - p.kilosReales) * 100) / 100;
+      vistaEleccion = { idx, op: 1 };
+      el.innerHTML = `
+        <div class="pp-titulo">Partida ${p.numeroPartida}: ¿cómo repartir?</div>
+        <div class="pp-eleccion">
+          <div class="pp-eleccion-info">Quedan <b>${fmt(aqui)} kg</b> y la línea lleva <b>${fmt(pesoFaltante)} kg</b></div>
+          <div class="pp-op" data-op="1"><b>1 · Completar con otra partida</b><br><span>${fmt(aqui)} kg aquí + ${fmt(resto)} kg en la siguiente que elijas</span></div>
+          <div class="pp-op" data-op="2"><b>2 · Todo en esta partida</b><br><span>${fmt(pesoFaltante)} kg aquí (${fmt(demas)} kg de más)</span></div>
+          <div class="pp-nota-agotada">↑↓ cambiar · Intro aceptar · 1 / 2 directo · Esc volver a la lista</div>
+        </div>`;
+      posicionar();
+      const pintarOp = () => el.querySelectorAll('[data-op]').forEach((b) => b.classList.toggle('activa', Number(b.dataset.op) === vistaEleccion.op));
+      pintarOp();
+      el.querySelectorAll('[data-op]').forEach((b) => {
+        b.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          if (Number(b.dataset.op) === 1) elegir(idx, true); else elegir(idx, false);
+        });
+      });
+      vistaEleccion.pintar = pintarOp;
+    }
+
+    const marcarActiva = () => filas.forEach((f, idx) => f.classList.toggle('activa', idx === activo));
+    renderLista();
 
     // stopPropagation es imprescindible aqui: el popup no roba el foco del
     // campo €/Kg que hay debajo (sigue centrado en el), asi que si el
@@ -375,9 +425,17 @@ function mostrarPasoPopupPartida({ anchorEl, disponibles, pesoFaltante, titulo, 
     // borrando lo que se acaba de elegir. Fallo real encontrado al probar
     // con Playwright el 24/11/2026.
     const onKeydown = (e) => {
+      if (vistaEleccion) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); vistaEleccion.op = vistaEleccion.op === 1 ? 2 : 1; vistaEleccion.pintar(); }
+        else if (e.key === '1') { e.preventDefault(); e.stopPropagation(); elegir(vistaEleccion.idx, true); }
+        else if (e.key === '2') { e.preventDefault(); e.stopPropagation(); elegir(vistaEleccion.idx, false); }
+        else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); elegir(vistaEleccion.idx, vistaEleccion.op === 1); }
+        else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); renderLista(); }
+        return;
+      }
       if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); if (filas.length) { activo = Math.min(activo + 1, filas.length - 1); marcarActiva(); } }
       else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); if (filas.length) { activo = Math.max(activo - 1, 0); marcarActiva(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (filas.length) elegir(activo, e.shiftKey); else elegir(null); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (filas.length) elegir(activo, e.shiftKey || undefined); else elegir(null); }
       else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); cerrarPopupPartida(); resolve(undefined); }
     };
     const onMousedownFuera = (e) => {
