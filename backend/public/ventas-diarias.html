@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MARINAFISK — Ventas diarias</title>
+<link rel="stylesheet" href="estilos.css">
+<style>
+  .wrap-ancho { max-width: 1200px; }
+  table.vd { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.vd th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.02em; color: #fff; background: var(--azul); padding: 6px 8px; white-space: nowrap; }
+  table.vd td { padding: 6px 8px; border-bottom: 1px solid #eee; white-space: nowrap; }
+  table.vd td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.vd tr:hover td { background: #EAF3FF; }
+</style>
+</head>
+<body>
+
+<div class="barra">
+  <h1>🐟 MARINAFISK — Ventas diarias</h1>
+  <nav class="nav-pantallas">
+    <a href="compras-historico.html">Histórico</a>
+    <a href="kilos-por-partida.html">Kilos/Partida</a>
+    <a href="compras.html">Compras</a>
+    <a href="pedidos.html">Pedidos</a>
+    <a href="traspasos.html">Traspasos</a>
+    <a href="existencias.html">Existencias</a>
+    <a href="repartos.html">Repartos</a>
+    <a href="ventas-diarias.html" class="activa">Ventas diarias</a>
+  </nav>
+  <button class="puesto" id="btn-puesto"></button>
+</div>
+
+<div class="wrap wrap-ancho">
+
+  <div class="card">
+    <div class="card-header">VENTAS DIARIAS — EXCEL POR SEMANAS</div>
+    <div class="card-body">
+      <p style="margin:0 0 12px;font-size:13px;color:#445;">Cada semana se genera sola con los albaranes grabados (siempre actualizada). El Excel trae una pestaña por día, con las fórmulas de siempre: puedes cambiar cualquier cantidad o precio y se recalculan los totales. Lo que cambies en el Excel no vuelve al programa.</p>
+      <table class="vd">
+        <thead>
+          <tr>
+            <th>Semana</th>
+            <th>Días</th>
+            <th>Albaranes</th>
+            <th style="text-align:right;">Kg</th>
+            <th style="text-align:right;">Base imp.</th>
+            <th style="text-align:right;">Total con IVA</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="vd-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="vd-aviso" class="aviso"></div>
+
+</div>
+
+<script src="api.js"></script>
+<script src="ventas-diarias.js"></script>
+</body>
+</html>

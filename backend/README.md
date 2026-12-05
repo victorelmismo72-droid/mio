@@ -195,6 +195,21 @@ descuido.
     grupo devuelve también `mermaKg`/`mermaPct`/`mermaMotivo`. **No
     afecta** a ninguna venta, traspaso ni a `obtenerPartidasDisponibles` —
     solo a la estimación de este informe de lectura.
+- `GET /listados/ventas-diarias` — **nuevo el 05/12/2026** (pantalla "VENTAS
+  DIARIAS", `CARGA_DE_ALBARANES_MARINAFISK_2026-12-04_VENTASDIARIAS_1.html`):
+  resumen por semana (lunes a domingo) de todos los pedidos grabados —
+  días/albaranes/kg/base/total por semana, sin filtros (las semanas salen
+  solas, igual que Kilos por partida). Cálculo en
+  `calcularVentasPorSemana` (`src/ventasDiarias.js`).
+  - `GET /listados/ventas-diarias/excel?lunes=AAAA-MM-DD` — libro `.xlsx`
+    generado en el servidor con `exceljs` de la semana que empieza en ese
+    lunes, con una pestaña por día (desde el primer día con ventas de esa
+    semana hasta el sábado, y el domingo si tiene ventas) y fórmulas de
+    Excel de verdad (no valores fijos) en vez de números ya calculados —
+    puede recalcular si Víctor cambia un precio o un kilo a mano en el
+    Excel descargado. Nota de fidelidad: NO aplica el descuento (%) de la
+    línea (columna "total" = peso×precio en bruto) — igual que el HTML
+    real, no es un fallo de esta migración.
 - `/partidas` — crear y leer, más `POST /partidas/:id/cerrar` para el cierre
   manual y `POST /partidas/ajustar-siguiente-numero` (equivalente al botón
   "🔢 Próxima partida" del HTML — para sincronizar la numeración con el

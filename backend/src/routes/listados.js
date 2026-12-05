@@ -4,6 +4,7 @@ const express = require('express');
 const ExcelJS = require('exceljs');
 const { construirListadoGestion } = require('../listadoGestion');
 const { calcularKilosPorPartida } = require('../margenPartida');
+const { calcularVentasPorSemana, generarLibroSemana } = require('../ventasDiarias');
 
 const router = express.Router();
 
@@ -47,6 +48,35 @@ router.get('/kilos-por-partida/excel', async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="Kilos_por_partida_${new Date().toISOString().slice(0, 10)}.xlsx"`);
     await libro.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// GET /listados/ventas-diarias - resumen por semana (lunes a domingo) de
+// todos los pedidos grabados, para la pantalla "VENTAS DIARIAS" (Fase 2,
+// punto 4 - 04/12/2026, equivalente a renderVentasDiarias() del HTML real).
+router.get('/ventas-diarias', async (req, res) => {
+  try {
+    const semanas = await calcularVentasPorSemana();
+    res.json({ semanas });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// GET /listados/ventas-diarias/excel?lunes=YYYY-MM-DD - libro .xlsx de esa
+// semana, con una pestaña por día (equivalente a descargarSemanaVentas()).
+router.get('/ventas-diarias/excel', async (req, res) => {
+  try {
+    const { lunes } = req.query;
+    if (!lunes) return res.status(400).json({ error: 'Falta "lunes" (fecha del lunes de la semana, AAAA-MM-DD).' });
+    const resultado = await generarLibroSemana(lunes);
+    if (!resultado) return res.status(404).json({ error: 'Esa semana no tiene albaranes.' });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${resultado.nombreArchivo}"`);
+    await resultado.libro.xlsx.write(res);
     res.end();
   } catch (err) {
     res.status(400).json({ error: err.message });
